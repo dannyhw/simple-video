@@ -11,19 +11,12 @@ final class ExportViewModel {
 
     private var exporter: VideoExporter?
 
-    func export(projectVM: ProjectViewModel) async {
+    @MainActor
+    func export(projectVM: ProjectViewModel, to outputURL: URL) async {
         guard let (composition, videoComposition) = projectVM.getCompositionForExport() else {
             errorMessage = "No composition available for export."
             return
         }
-
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.mpeg4Movie]
-        panel.nameFieldStringValue = "export.mp4"
-        panel.canCreateDirectories = true
-
-        let response = await panel.beginSheetModal(for: NSApp.keyWindow!)
-        guard response == .OK, let outputURL = panel.url else { return }
 
         isExporting = true
         progress = 0

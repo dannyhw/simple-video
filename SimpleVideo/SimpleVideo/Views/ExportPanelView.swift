@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ExportPanelView: View {
     @Bindable var exportVM: ExportViewModel
@@ -26,7 +27,6 @@ struct ExportPanelView: View {
                 }
                 .pickerStyle(.radioGroup)
 
-                // Preset details
                 let preset = exportVM.selectedPreset
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Resolution: \(preset.resolution)")
@@ -39,7 +39,7 @@ struct ExportPanelView: View {
 
             Divider()
 
-            // Progress
+            // Progress / status
             if exportVM.isExporting {
                 VStack(spacing: 8) {
                     ProgressView(value: exportVM.progress)
@@ -76,10 +76,8 @@ struct ExportPanelView: View {
                 Spacer()
 
                 if !exportVM.isExporting {
-                    Button("Export") {
-                        Task {
-                            await exportVM.export(projectVM: projectVM)
-                        }
+                    Button("Export...") {
+                        chooseLocationAndExport()
                     }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
@@ -88,5 +86,19 @@ struct ExportPanelView: View {
         }
         .padding(24)
         .frame(width: 400)
+    }
+
+    private func chooseLocationAndExport() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.mpeg4Movie]
+        panel.nameFieldStringValue = "export.mp4"
+        panel.canCreateDirectories = true
+
+        let response = panel.runModal()
+        guard response == .OK, let url = panel.url else { return }
+
+        Task {
+            await exportVM.export(projectVM: projectVM, to: url)
+        }
     }
 }
