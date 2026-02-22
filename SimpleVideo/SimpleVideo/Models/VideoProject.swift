@@ -88,7 +88,6 @@ final class VideoProject {
     func setSectionAction(sectionId: UUID, action: SectionAction) {
         guard let index = sections.firstIndex(where: { $0.id == sectionId }) else { return }
         sections[index].action = action
-        recalculateSections()
     }
 
     func reset() {

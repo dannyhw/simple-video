@@ -9,6 +9,7 @@ final class ProjectViewModel {
     var currentTime: CMTime = .zero
     var isPlaying: Bool = false
     var selectedSectionId: UUID?
+    let undoManager = UndoManager()
 
     private var timeObserverToken: Any?
     private var composition: AVMutableComposition?
@@ -42,6 +43,7 @@ final class ProjectViewModel {
 
         setupTimeObserver()
         project.recalculateSections()
+        undoManager.removeAllActions()
     }
 
     // MARK: - Playback
@@ -70,21 +72,55 @@ final class ProjectViewModel {
         player?.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
-    // MARK: - Markers
+    // MARK: - Undo helpers
 
-    func addMarkerAtCurrentTime() {
-        project.addMarker(at: currentTime)
-        rebuildComposition()
+    private func snapshotState() -> (markers: [TimelineMarker], sections: [VideoSection], selection: UUID?) {
+        (project.markers, project.sections, selectedSectionId)
     }
 
-    func removeMarker(id: UUID) {
+    private func restoreState(_ state: (markers: [TimelineMarker], sections: [VideoSection], selection: UUID?)) {
+        project.markers = state.markers
+        project.sections = state.sections
+        selectedSectionId = state.selection
+        rebuildCompositionIfNeeded()
+    }
+
+    private func registerUndo(actionName: String, oldState: (markers: [TimelineMarker], sections: [VideoSection], selection: UUID?)) {
+        let newState = snapshotState()
+        undoManager.registerUndo(withTarget: self) { vm in
+            vm.restoreState(oldState)
+            vm.undoManager.registerUndo(withTarget: vm) { vm in
+                vm.restoreState(newState)
+            }
+        }
+        undoManager.setActionName(actionName)
+    }
+
+    // MARK: - Splits (markers)
+
+    func addSplit(at time: CMTime) {
+        let old = snapshotState()
+        project.addMarker(at: time)
+        rebuildCompositionIfNeeded()
+        registerUndo(actionName: "Split", oldState: old)
+    }
+
+    func addSplitAtCurrentTime() {
+        addSplit(at: currentTime)
+    }
+
+    func removeSplit(id: UUID) {
+        let old = snapshotState()
         project.removeMarker(id: id)
-        rebuildComposition()
+        rebuildCompositionIfNeeded()
+        registerUndo(actionName: "Remove Split", oldState: old)
     }
 
-    func removeSelectedSectionMarkers() {
+    func removeSelectedSectionSplits() {
         guard let sectionId = selectedSectionId,
               let section = project.sections.first(where: { $0.id == sectionId }) else { return }
+
+        let old = snapshotState()
 
         project.markers.removeAll {
             abs($0.time.seconds - section.startTime.seconds) < 0.05 ||
@@ -92,15 +128,28 @@ final class ProjectViewModel {
         }
         selectedSectionId = nil
         project.recalculateSections()
-        rebuildComposition()
+        rebuildCompositionIfNeeded()
+        registerUndo(actionName: "Remove Section", oldState: old)
+    }
+
+    /// Called after a marker drag finishes — records undo for the drag.
+    func finishMarkerDrag(oldState: (markers: [TimelineMarker], sections: [VideoSection], selection: UUID?)) {
+        project.recalculateSections()
+        rebuildCompositionIfNeeded()
+        registerUndo(actionName: "Move Split", oldState: oldState)
     }
 
     // MARK: - Section Actions
 
-    func setSectionAction(_ action: SectionAction) {
-        guard let sectionId = selectedSectionId else { return }
-        project.setSectionAction(sectionId: sectionId, action: action)
-        rebuildComposition()
+    func setSectionAction(_ action: SectionAction, forSectionId sectionId: UUID? = nil) {
+        let targetId = sectionId ?? selectedSectionId
+        guard let targetId else { return }
+        guard project.sections.contains(where: { $0.id == targetId }) else { return }
+
+        let old = snapshotState()
+        project.setSectionAction(sectionId: targetId, action: action)
+        rebuildCompositionIfNeeded()
+        registerUndo(actionName: "Change Section Action", oldState: old)
     }
 
     var selectedSection: VideoSection? {
@@ -110,31 +159,43 @@ final class ProjectViewModel {
 
     // MARK: - Composition
 
-    func rebuildComposition() {
+    func rebuildCompositionIfNeeded() {
         guard project.asset != nil else { return }
 
-        let builder = CompositionBuilder(project: project)
-        if let result = builder.build() {
-            self.composition = result.composition
-            self.videoComposition = result.videoComposition
+        // If there are no edits (no markers, all sections keep), play original
+        let hasEdits = !project.markers.isEmpty ||
+            project.sections.contains(where: { $0.action != .keep }) ||
+            project.globalMuteAudio
 
-            let currentPos = currentTime
-            let playerItem = AVPlayerItem(asset: result.composition)
-            playerItem.videoComposition = result.videoComposition
-            player?.replaceCurrentItem(with: playerItem)
-
-            let clampedTime = min(currentPos.seconds, result.composition.duration.seconds)
-            let seekTime = CMTime(seconds: max(0, clampedTime), preferredTimescale: 600)
-            player?.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)
+        if !hasEdits {
+            if composition != nil {
+                // Switch back to original
+                let playerItem = AVPlayerItem(asset: project.asset!)
+                player?.replaceCurrentItem(with: playerItem)
+                composition = nil
+                videoComposition = nil
+            }
+            return
         }
+
+        let builder = CompositionBuilder(project: project)
+        guard let result = builder.build() else { return }
+
+        self.composition = result.composition
+        self.videoComposition = result.videoComposition
+
+        let currentPos = currentTime
+        let playerItem = AVPlayerItem(asset: result.composition)
+        playerItem.videoComposition = result.videoComposition
+        player?.replaceCurrentItem(with: playerItem)
+
+        let clampedTime = min(currentPos.seconds, result.composition.duration.seconds)
+        let seekTime = CMTime(seconds: max(0, clampedTime), preferredTimescale: 600)
+        player?.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
-    func previewOriginal() {
-        guard let asset = project.asset else { return }
-        let playerItem = AVPlayerItem(asset: asset)
-        player?.replaceCurrentItem(with: playerItem)
-        composition = nil
-        videoComposition = nil
+    func rebuildComposition() {
+        rebuildCompositionIfNeeded()
     }
 
     func getCompositionForExport() -> (AVMutableComposition, AVMutableVideoComposition?)? {

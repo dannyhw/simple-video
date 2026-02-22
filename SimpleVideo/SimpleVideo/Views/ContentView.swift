@@ -23,13 +23,13 @@ struct ContentView: View {
             projectVM.togglePlayPause()
             return .handled
         }
-        .onKeyPress(characters: CharacterSet(charactersIn: "m")) { _ in
-            projectVM.addMarkerAtCurrentTime()
+        .onKeyPress(characters: CharacterSet(charactersIn: "s")) { _ in
+            projectVM.addSplitAtCurrentTime()
             return .handled
         }
         .onKeyPress(.delete) {
             if projectVM.selectedSectionId != nil {
-                projectVM.removeSelectedSectionMarkers()
+                projectVM.removeSelectedSectionSplits()
             }
             return .handled
         }

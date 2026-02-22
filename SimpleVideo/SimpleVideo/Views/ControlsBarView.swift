@@ -1,37 +1,53 @@
 import SwiftUI
+import CoreMedia
 
 struct ControlsBarView: View {
     @Bindable var projectVM: ProjectViewModel
     let onExport: () -> Void
+    @State private var editingTime: String = ""
+    @State private var isEditingTime: Bool = false
+    @FocusState private var timeFieldFocused: Bool
 
     var body: some View {
         HStack(spacing: 16) {
-            // Playback controls
+            undoRedoButtons
+
+            Divider().frame(height: 24)
+
             playbackControls
 
             Divider().frame(height: 24)
 
-            // Time display
-            Text(projectVM.currentTime.displayString)
-                .font(.system(.body, design: .monospaced))
-                .frame(width: 100)
-
-            Text("/ \(projectVM.project.duration.displayString)")
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.secondary)
+            timeDisplay
 
             Divider().frame(height: 24)
 
-            // Section actions
             sectionActions
 
             Spacer()
 
-            // Export
             Button(action: onExport) {
                 Label("Export", systemImage: "square.and.arrow.up")
             }
             .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private var undoRedoButtons: some View {
+        HStack(spacing: 4) {
+            Button(action: { projectVM.undoManager.undo() }) {
+                Image(systemName: "arrow.uturn.backward")
+            }
+            .disabled(!projectVM.undoManager.canUndo)
+            .help("Undo (\u{2318}Z)")
+            .keyboardShortcut("z", modifiers: .command)
+
+            Button(action: { projectVM.undoManager.redo() }) {
+                Image(systemName: "arrow.uturn.forward")
+            }
+            .disabled(!projectVM.undoManager.canRedo)
+            .help("Redo (\u{21E7}\u{2318}Z)")
+            .keyboardShortcut("z", modifiers: [.command, .shift])
         }
     }
 
@@ -41,11 +57,50 @@ struct ControlsBarView: View {
                 Image(systemName: projectVM.isPlaying ? "pause.fill" : "play.fill")
                     .frame(width: 20)
             }
-            .keyboardShortcut(.space, modifiers: [])
 
-            Button(action: { projectVM.addMarkerAtCurrentTime() }) {
-                Label("Add Marker", systemImage: "scissors")
+            Button(action: { projectVM.addSplitAtCurrentTime() }) {
+                Label("Split", systemImage: "scissors")
             }
+        }
+    }
+
+    private var timeDisplay: some View {
+        HStack(spacing: 4) {
+            if isEditingTime {
+                TextField("0:00.00", text: $editingTime)
+                    .font(.system(.body, design: .monospaced))
+                    .frame(width: 100)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($timeFieldFocused)
+                    .onSubmit {
+                        jumpToEditedTime()
+                    }
+                    .onExitCommand {
+                        isEditingTime = false
+                    }
+            } else {
+                Text(projectVM.currentTime.displayString)
+                    .font(.system(.body, design: .monospaced))
+                    .frame(width: 100)
+                    .padding(.vertical, 2)
+                    .padding(.horizontal, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color.primary.opacity(0.05))
+                    )
+                    .onTapGesture {
+                        editingTime = projectVM.currentTime.displayString
+                        isEditingTime = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                            timeFieldFocused = true
+                        }
+                    }
+                    .help("Click to edit time and jump")
+            }
+
+            Text("/ \(projectVM.project.duration.displayString)")
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -70,14 +125,14 @@ struct ControlsBarView: View {
                 .frame(maxWidth: 400)
 
                 Button(role: .destructive) {
-                    projectVM.removeSelectedSectionMarkers()
+                    projectVM.removeSelectedSectionSplits()
                 } label: {
                     Image(systemName: "trash")
                 }
-                .help("Remove markers around this section")
+                .help("Remove splits around this section")
             }
         } else {
-            Text("Select a section to edit")
+            Text("Right-click a section to edit")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
@@ -88,5 +143,33 @@ struct ControlsBarView: View {
             get: { section.action },
             set: { projectVM.setSectionAction($0) }
         )
+    }
+
+    private func jumpToEditedTime() {
+        isEditingTime = false
+        guard let seconds = parseTimeString(editingTime) else { return }
+        let clamped = max(0, min(seconds, projectVM.durationSeconds))
+        let time = CMTime(seconds: clamped, preferredTimescale: 600)
+        projectVM.seekToTime(time)
+    }
+
+    private func parseTimeString(_ str: String) -> Double? {
+        let trimmed = str.trimmingCharacters(in: .whitespaces)
+        if let secs = Double(trimmed) { return secs }
+
+        let parts = trimmed.split(separator: ":")
+        switch parts.count {
+        case 2:
+            guard let minutes = Double(parts[0]),
+                  let seconds = Double(parts[1]) else { return nil }
+            return minutes * 60 + seconds
+        case 3:
+            guard let hours = Double(parts[0]),
+                  let minutes = Double(parts[1]),
+                  let seconds = Double(parts[2]) else { return nil }
+            return hours * 3600 + minutes * 60 + seconds
+        default:
+            return nil
+        }
     }
 }
