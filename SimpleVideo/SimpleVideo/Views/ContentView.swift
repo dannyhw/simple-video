@@ -33,6 +33,22 @@ struct ContentView: View {
             }
             return .handled
         }
+        .onKeyPress(.leftArrow) {
+            projectVM.stepBackward()
+            return .handled
+        }
+        .onKeyPress(.rightArrow) {
+            projectVM.stepForward()
+            return .handled
+        }
+        .onKeyPress(.home) {
+            projectVM.skipToBeginning()
+            return .handled
+        }
+        .onKeyPress(.end) {
+            projectVM.skipToEnd()
+            return .handled
+        }
         .focusable()
     }
 

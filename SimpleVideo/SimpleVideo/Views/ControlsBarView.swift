@@ -52,11 +52,43 @@ struct ControlsBarView: View {
     }
 
     private var playbackControls: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
+            Button(action: { projectVM.skipToBeginning() }) {
+                Image(systemName: "backward.end.fill")
+            }
+            .help("Skip to beginning")
+
+            Button(action: { projectVM.stepBackward() }) {
+                Image(systemName: "gobackward.5")
+            }
+            .help("Back 5s")
+
+            Button(action: { projectVM.skipToPreviousSplit() }) {
+                Image(systemName: "backward.frame.fill")
+            }
+            .help("Previous split")
+
             Button(action: { projectVM.togglePlayPause() }) {
                 Image(systemName: projectVM.isPlaying ? "pause.fill" : "play.fill")
                     .frame(width: 20)
             }
+
+            Button(action: { projectVM.skipToNextSplit() }) {
+                Image(systemName: "forward.frame.fill")
+            }
+            .help("Next split")
+
+            Button(action: { projectVM.stepForward() }) {
+                Image(systemName: "goforward.5")
+            }
+            .help("Forward 5s")
+
+            Button(action: { projectVM.skipToEnd() }) {
+                Image(systemName: "forward.end.fill")
+            }
+            .help("Skip to end")
+
+            Divider().frame(height: 20).padding(.horizontal, 4)
 
             Button(action: { projectVM.addSplitAtCurrentTime() }) {
                 Label("Split", systemImage: "scissors")
@@ -98,9 +130,10 @@ struct ControlsBarView: View {
                     .help("Click to edit time and jump")
             }
 
-            Text("/ \(projectVM.project.duration.displayString)")
+            Text("/ \(projectVM.effectiveDurationDisplay)")
                 .font(.system(.caption, design: .monospaced))
                 .foregroundStyle(.secondary)
+                .help("Effective duration after edits (original: \(projectVM.project.duration.displayString))")
         }
     }
 

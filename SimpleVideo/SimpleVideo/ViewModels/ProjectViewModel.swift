@@ -25,6 +25,31 @@ final class ProjectViewModel {
         currentTime.seconds
     }
 
+    /// Effective duration after speed changes and removals.
+    var effectiveDurationSeconds: Double {
+        project.sections.reduce(0) { total, section in
+            switch section.action {
+            case .remove: return total
+            case .speedUp(let multiplier): return total + section.duration.seconds / multiplier
+            case .keep, .mute: return total + section.duration.seconds
+            }
+        }
+    }
+
+    var effectiveDurationDisplay: String {
+        let secs = effectiveDurationSeconds
+        guard secs > 0, secs.isFinite else { return "--:--" }
+        let total = Int(secs)
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let s = total % 60
+        let ms = Int((secs - Double(total)) * 100)
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d.%02d", hours, minutes, s, ms)
+        }
+        return String(format: "%d:%02d.%02d", minutes, s, ms)
+    }
+
     // MARK: - Import
 
     func importVideo(url: URL) {
@@ -70,6 +95,62 @@ final class ProjectViewModel {
 
     func seekToTime(_ time: CMTime) {
         player?.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    func skipToBeginning() {
+        player?.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+        if isPlaying {
+            player?.pause()
+            isPlaying = false
+        }
+    }
+
+    func skipToEnd() {
+        guard let item = player?.currentItem else { return }
+        let end = CMTimeSubtract(item.duration, CMTime(seconds: 0.01, preferredTimescale: 600))
+        player?.seek(to: end, toleranceBefore: .zero, toleranceAfter: .zero)
+        if isPlaying {
+            player?.pause()
+            isPlaying = false
+        }
+    }
+
+    func stepForward(seconds: Double = 5) {
+        guard let player else { return }
+        let target = CMTimeAdd(player.currentTime(), CMTime(seconds: seconds, preferredTimescale: 600))
+        if let duration = player.currentItem?.duration {
+            let clamped = CMTimeMinimum(target, duration)
+            player.seek(to: clamped, toleranceBefore: .zero, toleranceAfter: .zero)
+        } else {
+            player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+    }
+
+    func stepBackward(seconds: Double = 5) {
+        guard let player else { return }
+        let target = CMTimeSubtract(player.currentTime(), CMTime(seconds: seconds, preferredTimescale: 600))
+        let clamped = CMTimeMaximum(target, .zero)
+        player.seek(to: clamped, toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    func skipToNextSplit() {
+        let current = currentTime.seconds
+        let sortedMarkers = project.markers.sorted { $0.time.seconds < $1.time.seconds }
+        if let next = sortedMarkers.first(where: { $0.time.seconds > current + 0.05 }) {
+            seekToTime(next.time)
+        } else {
+            skipToEnd()
+        }
+    }
+
+    func skipToPreviousSplit() {
+        let current = currentTime.seconds
+        let sortedMarkers = project.markers.sorted { $0.time.seconds < $1.time.seconds }
+        if let prev = sortedMarkers.last(where: { $0.time.seconds < current - 0.05 }) {
+            seekToTime(prev.time)
+        } else {
+            skipToBeginning()
+        }
     }
 
     // MARK: - Undo helpers
