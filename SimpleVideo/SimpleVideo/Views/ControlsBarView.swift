@@ -157,12 +157,6 @@ struct ControlsBarView: View {
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 400)
 
-                Button(role: .destructive) {
-                    projectVM.removeSelectedSectionSplits()
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .help("Remove splits around this section")
             }
         } else {
             Text("Right-click a section to edit")
