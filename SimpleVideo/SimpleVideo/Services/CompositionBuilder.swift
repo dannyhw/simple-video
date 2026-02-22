@@ -88,38 +88,42 @@ struct CompositionBuilder {
             }
         }
 
-        // Build video composition for correct orientation
-        var vidComp: AVMutableVideoComposition?
+        // Only build a video composition if the source has a non-identity transform
+        // (e.g. iPhone portrait recordings). Otherwise let the system handle it.
         let transform = sourceVideoTrack.preferredTransform
+        let isIdentity = transform == .identity
+
+        if isIdentity {
+            // Apply the source track's preferred transform to the composition track
+            videoTrack.preferredTransform = transform
+            return CompositionResult(composition: composition, videoComposition: nil)
+        }
+
         let naturalSize = sourceVideoTrack.naturalSize
         let rotatedSize = naturalSize.applying(transform)
         let renderSize = CGSize(width: abs(rotatedSize.width), height: abs(rotatedSize.height))
 
-        if renderSize.width > 0 && renderSize.height > 0 {
-            let instruction = AVMutableVideoCompositionInstruction()
-            instruction.timeRange = CMTimeRange(start: .zero, duration: composition.duration)
-
-            let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
-            // Apply transform to fix rotation
-            var finalTransform = transform
-            if transform.tx < 0 { finalTransform.tx += renderSize.width }
-            if transform.ty < 0 { finalTransform.ty += renderSize.height }
-            // Handle 90° rotation offset
-            if transform.a == 0 && transform.d == 0 {
-                if transform.b == 1.0 { finalTransform.tx = renderSize.width }
-                if transform.c == -1.0 { finalTransform.ty = 0 }
-                if transform.b == -1.0 { finalTransform.tx = 0; finalTransform.ty = renderSize.height }
-            }
-            layerInstruction.setTransform(transform, at: .zero)
-            instruction.layerInstructions = [layerInstruction]
-
-            let vc = AVMutableVideoComposition()
-            vc.renderSize = renderSize
-            vc.frameDuration = CMTime(value: 1, timescale: 30)
-            vc.instructions = [instruction]
-            vidComp = vc
+        guard renderSize.width > 0 && renderSize.height > 0 else {
+            return CompositionResult(composition: composition, videoComposition: nil)
         }
 
-        return CompositionResult(composition: composition, videoComposition: vidComp)
+        let instruction = AVMutableVideoCompositionInstruction()
+        instruction.timeRange = CMTimeRange(start: .zero, duration: composition.duration)
+
+        let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
+        layerInstruction.setTransform(transform, at: .zero)
+        instruction.layerInstructions = [layerInstruction]
+
+        // Match the source frame rate if possible, fall back to 30fps
+        let nominalFrameRate = sourceVideoTrack.nominalFrameRate
+        let fps = nominalFrameRate > 0 ? nominalFrameRate : 30
+        let frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
+
+        let vc = AVMutableVideoComposition()
+        vc.renderSize = renderSize
+        vc.frameDuration = frameDuration
+        vc.instructions = [instruction]
+
+        return CompositionResult(composition: composition, videoComposition: vc)
     }
 }

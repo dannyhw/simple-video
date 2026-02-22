@@ -39,7 +39,8 @@ final class ExportViewModel {
             }
             exportedURL = outputURL
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = "\(error.localizedDescription)\n\nDetails: \(error)"
+            print("Export failed: \(error)")
         }
 
         isExporting = false
