@@ -27,8 +27,9 @@ struct TimelineView: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        let fraction = fractionFromX(value.location.x, trackWidth: trackWidth)
-                        projectVM.seek(to: max(0, min(1, fraction)))
+                        let compTime = compositionTimeFromX(value.location.x, trackWidth: trackWidth)
+                        let clamped = max(0, min(compTime, projectVM.effectiveDurationSeconds))
+                        projectVM.seekToTime(CMTime(seconds: clamped, preferredTimescale: 600))
                     }
             )
         }
@@ -55,13 +56,43 @@ struct TimelineView: View {
 
     // MARK: - Coordinate conversion
 
-    /// Convert an x position on the timeline to a source-time fraction (0..1 of original duration).
-    private func fractionFromX(_ x: CGFloat, trackWidth: CGFloat) -> Double {
+    /// Convert an x position on the timeline to a composition time (seconds).
+    /// This accounts for removed/sped-up sections so seeking lands at the right spot.
+    private func compositionTimeFromX(_ x: CGFloat, trackWidth: CGFloat) -> Double {
         let sections = projectVM.project.sections
         let totalEff = totalEffectiveDuration
         guard !sections.isEmpty, totalEff > 0, trackWidth > 0 else {
             let dur = projectVM.durationSeconds
-            return dur > 0 ? Double(x / trackWidth) : 0
+            return dur > 0 ? Double(x / trackWidth) * dur : 0
+        }
+
+        var accX: CGFloat = 0
+        var accCompTime: Double = 0
+        for (i, section) in sections.enumerated() {
+            let eff = effectiveDuration(section)
+            let sw = CGFloat(eff / totalEff) * trackWidth
+            let gap: CGFloat = (i < sections.count - 1 && eff > 0) ? sectionGap : 0
+
+            if x < accX + sw + gap {
+                if sw > 0 && x < accX + sw {
+                    let within = Double((x - accX) / sw)
+                    return accCompTime + within * eff
+                } else {
+                    return accCompTime + eff
+                }
+            }
+            accX += sw + gap
+            accCompTime += eff
+        }
+        return totalEff
+    }
+
+    /// Convert an x position to a source-time fraction (for marker dragging).
+    private func sourceFractionFromX(_ x: CGFloat, trackWidth: CGFloat) -> Double {
+        let sections = projectVM.project.sections
+        let totalEff = totalEffectiveDuration
+        guard !sections.isEmpty, totalEff > 0, trackWidth > 0 else {
+            return trackWidth > 0 ? Double(x / trackWidth) : 0
         }
 
         var accX: CGFloat = 0
@@ -210,7 +241,7 @@ struct TimelineView: View {
                                     if dragStartState == nil {
                                         dragStartState = (projectVM.project.markers, projectVM.project.sections, projectVM.selectedSectionId)
                                     }
-                                    let newFraction = fractionFromX(value.location.x, trackWidth: trackWidth)
+                                    let newFraction = sourceFractionFromX(value.location.x, trackWidth: trackWidth)
                                     let newTime = CMTime(
                                         seconds: max(0.01, min(duration - 0.01, newFraction * duration)),
                                         preferredTimescale: 600
@@ -241,11 +272,42 @@ struct TimelineView: View {
 
     // MARK: - Playhead
 
+    /// Convert composition playback time to an x position on the timeline.
+    /// The composition collapses removed sections and compresses sped-up sections,
+    /// so we walk through sections mapping accumulated composition time to visual position.
+    private func xFromCompositionTime(_ compTime: Double, trackWidth: CGFloat) -> CGFloat {
+        let sections = projectVM.project.sections
+        let totalEff = totalEffectiveDuration
+        guard !sections.isEmpty, totalEff > 0 else {
+            // No edits — composition time == source time
+            let dur = projectVM.durationSeconds
+            guard dur > 0 else { return 0 }
+            return CGFloat(compTime / dur) * trackWidth
+        }
+
+        var accCompTime: Double = 0
+        var accX: CGFloat = 0
+
+        for (i, section) in sections.enumerated() {
+            let eff = effectiveDuration(section)
+            let sw = CGFloat(eff / totalEff) * trackWidth
+            let gap: CGFloat = (i < sections.count - 1 && eff > 0) ? sectionGap : 0
+
+            if eff > 0 && compTime < accCompTime + eff {
+                // Playhead is within this section
+                let within = eff > 0 ? CGFloat((compTime - accCompTime) / eff) : 0
+                return accX + within * sw
+            }
+
+            accCompTime += eff
+            accX += sw + gap
+        }
+
+        return accX
+    }
+
     private func playheadView(trackWidth: CGFloat, height: CGFloat) -> some View {
-        let fraction = projectVM.durationSeconds > 0
-            ? projectVM.currentTimeSeconds / projectVM.durationSeconds
-            : 0
-        let x = xFromFraction(fraction, trackWidth: trackWidth)
+        let x = xFromCompositionTime(projectVM.currentTimeSeconds, trackWidth: trackWidth)
 
         return VStack(spacing: 0) {
             Image(systemName: "arrowtriangle.down.fill")
