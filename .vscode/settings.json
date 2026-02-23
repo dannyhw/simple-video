@@ -1,0 +1,9 @@
+{
+  "lldb.library": "/Applications/Xcode26_2.app/Contents/SharedFrameworks/LLDB.framework/Versions/A/LLDB",
+  "lldb.launch.expressions": "native",
+  "sweetpad.build.xcodeWorkspacePath": "SimpleVideo.xcodeproj/project.xcworkspace",
+  "swift.sourcekit-lsp.serverArguments": [
+    "--default-workspace-type",
+    "compilationDatabase"
+  ]
+}
