@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Build & Test Commands
 
-All commands run from the `SimpleVideo/` directory:
+All commands run from the project root:
 
 ```bash
 # Build
