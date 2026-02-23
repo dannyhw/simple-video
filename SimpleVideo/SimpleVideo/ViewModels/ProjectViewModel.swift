@@ -1,6 +1,9 @@
 import SwiftUI
 import AVFoundation
 import Combine
+import os
+
+private let logger = Logger(subsystem: "com.simplevideo", category: "ProjectViewModel")
 
 @Observable
 final class ProjectViewModel {
@@ -12,7 +15,7 @@ final class ProjectViewModel {
     let undoManager = UndoManager()
 
     private var timeObserverToken: Any?
-    private var composition: AVMutableComposition?
+    private(set) var composition: AVMutableComposition?
     private var videoComposition: AVMutableVideoComposition?
 
     var hasVideo: Bool { project.asset != nil }
@@ -187,7 +190,13 @@ final class ProjectViewModel {
     }
 
     func addSplitAtCurrentTime() {
-        addSplit(at: currentTime)
+        let converter = TimelineCoordinateConverter(
+            sections: project.sections,
+            durationSeconds: durationSeconds,
+            sectionGap: 0
+        )
+        let sourceSeconds = converter.sourceTimeFromCompositionTime(currentTime.seconds)
+        addSplit(at: CMTime(seconds: sourceSeconds, preferredTimescale: 600))
     }
 
     func removeSplit(id: UUID) {
@@ -229,8 +238,32 @@ final class ProjectViewModel {
 
         let old = snapshotState()
         project.setSectionAction(sectionId: targetId, action: action)
+        logger.info("setSectionAction: \(String(describing: action)) for section \(targetId)")
+        for (i, s) in project.sections.enumerated() {
+            logger.info("  section[\(i)]: \(String(describing: s.action)) [\(s.startTime.seconds, format: .fixed(precision: 2))–\(s.endTime.seconds, format: .fixed(precision: 2))]")
+        }
+        mergeAdjacentRemovedSections()
         rebuildCompositionIfNeeded()
         registerUndo(actionName: "Change Section Action", oldState: old)
+    }
+
+    private func mergeAdjacentRemovedSections() {
+        var markersToRemove: Set<UUID> = []
+        let sections = project.sections
+        for i in 0..<(sections.count - 1) {
+            if sections[i].action == .remove && sections[i + 1].action == .remove {
+                let boundaryTime = sections[i].endTime
+                if let marker = project.markers.first(where: {
+                    abs($0.time.seconds - boundaryTime.seconds) < 0.05
+                }) {
+                    markersToRemove.insert(marker.id)
+                }
+            }
+        }
+        if !markersToRemove.isEmpty {
+            project.markers.removeAll { markersToRemove.contains($0.id) }
+            project.recalculateSections()
+        }
     }
 
     var selectedSection: VideoSection? {

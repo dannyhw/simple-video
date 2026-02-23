@@ -27,7 +27,26 @@
 		A10018 /* AVAsset+Helpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10018; };
 		A10019 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10019; };
 		A10020 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10020; };
+		A10021 /* TimelineCoordinateConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10022; };
+		AT0001 /* TestHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = BT0001; };
+		AT0002 /* VideoProjectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BT0002; };
+		AT0003 /* ExportPresetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BT0003; };
+		AT0004 /* TimelineMarkerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BT0004; };
+		AT0005 /* CMTimeHelpersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BT0005; };
+		AT0006 /* TimelineCoordinateConverterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BT0006; };
+		AT0007 /* CompositionBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BT0007; };
+		AT0008 /* ProjectViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BT0008; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		IT0001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = H10001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F10001;
+			remoteInfo = SimpleVideo;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		B10001 /* SimpleVideoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimpleVideoApp.swift; sourceTree = "<group>"; };
@@ -51,11 +70,28 @@
 		B10019 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B10020 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		B10021 /* SimpleVideo.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SimpleVideo.entitlements; sourceTree = "<group>"; };
+		B10022 /* TimelineCoordinateConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineCoordinateConverter.swift; sourceTree = "<group>"; };
+		BT0001 /* TestHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHelpers.swift; sourceTree = "<group>"; };
+		BT0002 /* VideoProjectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoProjectTests.swift; sourceTree = "<group>"; };
+		BT0003 /* ExportPresetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportPresetTests.swift; sourceTree = "<group>"; };
+		BT0004 /* TimelineMarkerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineMarkerTests.swift; sourceTree = "<group>"; };
+		BT0005 /* CMTimeHelpersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CMTimeHelpersTests.swift; sourceTree = "<group>"; };
+		BT0006 /* TimelineCoordinateConverterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineCoordinateConverterTests.swift; sourceTree = "<group>"; };
+		BT0007 /* CompositionBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompositionBuilderTests.swift; sourceTree = "<group>"; };
+		BT0008 /* ProjectViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectViewModelTests.swift; sourceTree = "<group>"; };
 		C10001 /* SimpleVideo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SimpleVideo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CT0001 /* SimpleVideoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SimpleVideoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		D10001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DT0001 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -69,6 +105,7 @@
 			isa = PBXGroup;
 			children = (
 				E10002 /* SimpleVideo */,
+				ET0001 /* SimpleVideoTests */,
 				E10009 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -136,6 +173,7 @@
 				B10014 /* CompositionBuilder.swift */,
 				B10015 /* VideoExporter.swift */,
 				B10016 /* ThumbnailGenerator.swift */,
+				B10022 /* TimelineCoordinateConverter.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -153,6 +191,7 @@
 			isa = PBXGroup;
 			children = (
 				C10001 /* SimpleVideo.app */,
+				CT0001 /* SimpleVideoTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -163,6 +202,53 @@
 				B10020 /* Preview Assets.xcassets */,
 			);
 			path = "Preview Content";
+			sourceTree = "<group>";
+		};
+		ET0001 /* SimpleVideoTests */ = {
+			isa = PBXGroup;
+			children = (
+				BT0001 /* TestHelpers.swift */,
+				ET0002 /* Models */,
+				ET0003 /* Extensions */,
+				ET0004 /* Services */,
+				ET0005 /* ViewModels */,
+			);
+			path = SimpleVideoTests;
+			sourceTree = "<group>";
+		};
+		ET0002 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				BT0002 /* VideoProjectTests.swift */,
+				BT0003 /* ExportPresetTests.swift */,
+				BT0004 /* TimelineMarkerTests.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		ET0003 /* Extensions */ = {
+			isa = PBXGroup;
+			children = (
+				BT0005 /* CMTimeHelpersTests.swift */,
+			);
+			path = Extensions;
+			sourceTree = "<group>";
+		};
+		ET0004 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				BT0006 /* TimelineCoordinateConverterTests.swift */,
+				BT0007 /* CompositionBuilderTests.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		ET0005 /* ViewModels */ = {
+			isa = PBXGroup;
+			children = (
+				BT0008 /* ProjectViewModelTests.swift */,
+			);
+			path = ViewModels;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -185,6 +271,23 @@
 			productReference = C10001 /* SimpleVideo.app */;
 			productType = "com.apple.product-type.application";
 		};
+		FT0001 /* SimpleVideoTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = GT0001;
+			buildPhases = (
+				FT0002 /* Sources */,
+				DT0001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				JT0001 /* PBXTargetDependency */,
+			);
+			name = SimpleVideoTests;
+			productName = SimpleVideoTests;
+			productReference = CT0001 /* SimpleVideoTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -197,6 +300,10 @@
 				TargetAttributes = {
 					F10001 = {
 						CreatedOnToolsVersion = 16.0;
+					};
+					FT0001 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = F10001;
 					};
 				};
 			};
@@ -214,6 +321,7 @@
 			projectRoot = "";
 			targets = (
 				F10001 /* SimpleVideo */,
+				FT0001 /* SimpleVideoTests */,
 			);
 		};
 /* End PBXProject section */
@@ -253,10 +361,34 @@
 				A10016 /* ThumbnailGenerator.swift in Sources */,
 				A10017 /* CMTime+Helpers.swift in Sources */,
 				A10018 /* AVAsset+Helpers.swift in Sources */,
+				A10021 /* TimelineCoordinateConverter.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FT0002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AT0001 /* TestHelpers.swift in Sources */,
+				AT0002 /* VideoProjectTests.swift in Sources */,
+				AT0003 /* ExportPresetTests.swift in Sources */,
+				AT0004 /* TimelineMarkerTests.swift in Sources */,
+				AT0005 /* CMTimeHelpersTests.swift in Sources */,
+				AT0006 /* TimelineCoordinateConverterTests.swift in Sources */,
+				AT0007 /* CompositionBuilderTests.swift in Sources */,
+				AT0008 /* ProjectViewModelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		JT0001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F10001 /* SimpleVideo */;
+			targetProxy = IT0001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		G10002 /* Debug */ = {
@@ -427,6 +559,38 @@
 			};
 			name = Release;
 		};
+		GT0002 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.simplevideo.SimpleVideoTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SimpleVideo.app/Contents/MacOS/SimpleVideo";
+			};
+			name = Debug;
+		};
+		GT0003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.simplevideo.SimpleVideoTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SimpleVideo.app/Contents/MacOS/SimpleVideo";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -444,6 +608,15 @@
 			buildConfigurations = (
 				G10005 /* Debug */,
 				G10006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		GT0001 /* Build configuration list for PBXNativeTarget "SimpleVideoTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				GT0002 /* Debug */,
+				GT0003 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

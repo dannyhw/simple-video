@@ -53,6 +53,9 @@ final class VideoProject {
                 let existingAction = sections.first {
                     CMTimeCompare($0.startTime, start) == 0 &&
                     CMTimeCompare($0.endTime, end) == 0
+                }?.action ?? sections.first {
+                    CMTimeCompare($0.startTime, start) <= 0 &&
+                    CMTimeCompare($0.endTime, end) >= 0
                 }?.action ?? .keep
 
                 newSections.append(VideoSection(

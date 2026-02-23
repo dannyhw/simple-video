@@ -18,13 +18,13 @@ struct CompositionBuilder {
             preferredTrackID: kCMPersistentTrackID_Invalid
         ) else { return nil }
 
-        let audioTrack = composition.addMutableTrack(
-            withMediaType: .audio,
-            preferredTrackID: kCMPersistentTrackID_Invalid
-        )
-
         let sourceVideoTrack = asset.firstVideoTrack
         let sourceAudioTrack = asset.firstAudioTrack
+
+        // Only create an audio track if the source has audio
+        let audioTrack: AVMutableCompositionTrack? = sourceAudioTrack != nil
+            ? composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+            : nil
 
         guard let sourceVideoTrack else { return nil }
 

@@ -6,172 +6,92 @@ struct TimelineView: View {
     @State private var thumbnails: [NSImage] = []
     @State private var thumbnailTask: Task<Void, Never>?
     @State private var dragStartState: (markers: [TimelineMarker], sections: [VideoSection], selection: UUID?)?
+    @State private var zoomScale: CGFloat = 1.0
+    @State private var gestureZoomScale: CGFloat = 1.0
+    @State private var zoomThumbnailDebounce: Task<Void, Never>?
 
     private let generator = ThumbnailGenerator()
     private let sectionGap: CGFloat = 6
 
-    var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            let height = geo.size.height
-            let totalGapWidth = sectionGap * CGFloat(max(0, projectVM.project.markers.count))
-            let trackWidth = width - totalGapWidth
+    private var effectiveZoom: CGFloat {
+        min(max(zoomScale * gestureZoomScale, 1.0), 10.0)
+    }
 
-            ZStack(alignment: .leading) {
-                thumbnailStrip(width: width, height: height)
-                sectionOverlays(trackWidth: trackWidth, height: height)
-                markerDividers(trackWidth: trackWidth, height: height)
-                playheadView(trackWidth: trackWidth, height: height)
+    private var thumbnailCount: Int {
+        min(Int(60 * effectiveZoom), 200)
+    }
+
+    private var converter: TimelineCoordinateConverter {
+        TimelineCoordinateConverter(
+            sections: projectVM.project.sections,
+            durationSeconds: projectVM.durationSeconds,
+            sectionGap: sectionGap
+        )
+    }
+
+    var body: some View {
+        GeometryReader { outerGeo in
+            let outerWidth = outerGeo.size.width
+            let outerHeight = outerGeo.size.height
+
+            ScrollView(.horizontal, showsIndicators: true) {
+                let width = outerWidth * effectiveZoom
+                let height = outerHeight
+                let totalGapWidth = sectionGap * CGFloat(converter.visibleMarkerCount)
+                let trackWidth = width - totalGapWidth
+
+                ZStack(alignment: .leading) {
+                    thumbnailStrip(width: width, height: height)
+                    sectionOverlays(trackWidth: trackWidth, height: height)
+                    markerDividers(trackWidth: trackWidth, height: height)
+                    playheadView(trackWidth: trackWidth, height: height)
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            let compTime = converter.compositionTimeFromX(value.location.x, trackWidth: trackWidth)
+                            let clamped = max(0, min(compTime, projectVM.effectiveDurationSeconds))
+                            projectVM.seekToTime(CMTime(seconds: clamped, preferredTimescale: 600))
+                        }
+                )
+                .frame(width: width, height: height)
             }
-            .contentShape(Rectangle())
+            .scrollIndicators(.visible)
             .gesture(
-                DragGesture(minimumDistance: 0)
+                MagnificationGesture()
                     .onChanged { value in
-                        let compTime = compositionTimeFromX(value.location.x, trackWidth: trackWidth)
-                        let clamped = max(0, min(compTime, projectVM.effectiveDurationSeconds))
-                        projectVM.seekToTime(CMTime(seconds: clamped, preferredTimescale: 600))
+                        gestureZoomScale = value
+                    }
+                    .onEnded { value in
+                        zoomScale = min(max(zoomScale * value, 1.0), 10.0)
+                        gestureZoomScale = 1.0
                     }
             )
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .onAppear { loadThumbnails() }
         .onChange(of: projectVM.project.sourceURL) { _, _ in loadThumbnails() }
-    }
-
-    // MARK: - Effective duration helpers
-
-    /// Returns the effective (visual) duration for a section, accounting for speed and removal.
-    private func effectiveDuration(_ section: VideoSection) -> Double {
-        switch section.action {
-        case .remove: return 0
-        case .speedUp(let multiplier): return section.duration.seconds / multiplier
-        case .keep, .mute: return section.duration.seconds
-        }
-    }
-
-    /// Total effective duration of all sections.
-    private var totalEffectiveDuration: Double {
-        projectVM.project.sections.reduce(0) { $0 + effectiveDuration($1) }
-    }
-
-    // MARK: - Coordinate conversion
-
-    /// Convert an x position on the timeline to a composition time (seconds).
-    /// This accounts for removed/sped-up sections so seeking lands at the right spot.
-    private func compositionTimeFromX(_ x: CGFloat, trackWidth: CGFloat) -> Double {
-        let sections = projectVM.project.sections
-        let totalEff = totalEffectiveDuration
-        guard !sections.isEmpty, totalEff > 0, trackWidth > 0 else {
-            let dur = projectVM.durationSeconds
-            return dur > 0 ? Double(x / trackWidth) * dur : 0
-        }
-
-        var accX: CGFloat = 0
-        var accCompTime: Double = 0
-        for (i, section) in sections.enumerated() {
-            let eff = effectiveDuration(section)
-            let sw = CGFloat(eff / totalEff) * trackWidth
-            let gap: CGFloat = (i < sections.count - 1 && eff > 0) ? sectionGap : 0
-
-            if x < accX + sw + gap {
-                if sw > 0 && x < accX + sw {
-                    let within = Double((x - accX) / sw)
-                    return accCompTime + within * eff
-                } else {
-                    return accCompTime + eff
-                }
+        .onChange(of: projectVM.project.sections) { _, _ in loadThumbnails() }
+        .onChange(of: thumbnailCount) { _, _ in
+            zoomThumbnailDebounce?.cancel()
+            zoomThumbnailDebounce = Task {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                if !Task.isCancelled { loadThumbnails() }
             }
-            accX += sw + gap
-            accCompTime += eff
         }
-        return totalEff
-    }
-
-    /// Convert an x position to a source-time fraction (for marker dragging).
-    private func sourceFractionFromX(_ x: CGFloat, trackWidth: CGFloat) -> Double {
-        let sections = projectVM.project.sections
-        let totalEff = totalEffectiveDuration
-        guard !sections.isEmpty, totalEff > 0, trackWidth > 0 else {
-            return trackWidth > 0 ? Double(x / trackWidth) : 0
-        }
-
-        var accX: CGFloat = 0
-        for (i, section) in sections.enumerated() {
-            let eff = effectiveDuration(section)
-            let sw = CGFloat(eff / totalEff) * trackWidth
-            let gap: CGFloat = (i < sections.count - 1 && eff > 0) ? sectionGap : 0
-
-            if x < accX + sw + gap {
-                if sw > 0 && x < accX + sw {
-                    let within = (x - accX) / sw
-                    let startFrac = section.startTime.seconds / projectVM.durationSeconds
-                    let endFrac = section.endTime.seconds / projectVM.durationSeconds
-                    return startFrac + Double(within) * (endFrac - startFrac)
-                } else {
-                    return section.endTime.seconds / projectVM.durationSeconds
-                }
-            }
-            accX += sw + gap
-        }
-        return 1.0
-    }
-
-    /// Convert a source-time fraction to an x position, accounting for effective durations.
-    private func xFromFraction(_ fraction: Double, trackWidth: CGFloat) -> CGFloat {
-        let sections = projectVM.project.sections
-        let totalEff = totalEffectiveDuration
-        guard !sections.isEmpty, totalEff > 0, projectVM.durationSeconds > 0 else {
-            return CGFloat(fraction) * trackWidth
-        }
-
-        var accX: CGFloat = 0
-        for (i, section) in sections.enumerated() {
-            let startFrac = section.startTime.seconds / projectVM.durationSeconds
-            let endFrac = section.endTime.seconds / projectVM.durationSeconds
-            let eff = effectiveDuration(section)
-            let sw = CGFloat(eff / totalEff) * trackWidth
-            let gap: CGFloat = (i < sections.count - 1 && eff > 0) ? sectionGap : 0
-
-            if fraction <= endFrac {
-                let within = (endFrac - startFrac) > 0
-                    ? CGFloat((fraction - startFrac) / (endFrac - startFrac))
-                    : 0
-                return accX + within * sw
-            }
-            accX += sw + gap
-        }
-        return accX
-    }
-
-    /// Get the visual width and x-offset for a section.
-    private func sectionLayout(_ section: VideoSection, in sections: [VideoSection], trackWidth: CGFloat) -> (width: CGFloat, xOffset: CGFloat) {
-        let totalEff = totalEffectiveDuration
-        guard totalEff > 0 else { return (0, 0) }
-
-        let eff = effectiveDuration(section)
-        let sw = CGFloat(eff / totalEff) * trackWidth
-
-        var accX: CGFloat = 0
-        for (i, s) in sections.enumerated() {
-            if s.id == section.id { break }
-            let sEff = effectiveDuration(s)
-            let sWidth = CGFloat(sEff / totalEff) * trackWidth
-            let gap: CGFloat = (i < sections.count - 1 && sEff > 0) ? sectionGap : 0
-            accX += sWidth + gap
-        }
-
-        return (sw, accX)
     }
 
     // MARK: - Section overlays
 
     private func sectionOverlays(trackWidth: CGFloat, height: CGFloat) -> some View {
         let sections = projectVM.project.sections
+        let conv = converter
 
         return ZStack(alignment: .leading) {
-            if totalEffectiveDuration > 0 {
+            if conv.totalEffectiveDuration > 0 {
                 ForEach(sections) { section in
-                    let layout = sectionLayout(section, in: sections, trackWidth: trackWidth)
+                    let layout = conv.sectionLayout(section, in: sections, trackWidth: trackWidth)
                     let isSelected = projectVM.selectedSectionId == section.id
 
                     if layout.width > 0 {
@@ -223,12 +143,13 @@ struct TimelineView: View {
 
     private func markerDividers(trackWidth: CGFloat, height: CGFloat) -> some View {
         let duration = projectVM.durationSeconds
-
+        let conv = converter
         return ZStack(alignment: .leading) {
             if duration > 0 {
-                ForEach(projectVM.project.markers) { marker in
+                ForEach(Array(projectVM.project.markers.enumerated()), id: \.element.id) { index, marker in
+                    if conv.isMarkerVisible(at: index) {
                     let fraction = marker.time.seconds / duration
-                    let x = xFromFraction(fraction, trackWidth: trackWidth)
+                    let x = conv.xFromFraction(fraction, trackWidth: trackWidth)
 
                     RoundedRectangle(cornerRadius: 1)
                         .fill(Color.yellow)
@@ -241,7 +162,7 @@ struct TimelineView: View {
                                     if dragStartState == nil {
                                         dragStartState = (projectVM.project.markers, projectVM.project.sections, projectVM.selectedSectionId)
                                     }
-                                    let newFraction = sourceFractionFromX(value.location.x, trackWidth: trackWidth)
+                                    let newFraction = conv.sourceFractionFromX(value.location.x, trackWidth: trackWidth)
                                     let newTime = CMTime(
                                         seconds: max(0.01, min(duration - 0.01, newFraction * duration)),
                                         preferredTimescale: 600
@@ -265,6 +186,7 @@ struct TimelineView: View {
                                 projectVM.removeSplit(id: marker.id)
                             }
                         }
+                    }
                 }
             }
         }
@@ -272,42 +194,8 @@ struct TimelineView: View {
 
     // MARK: - Playhead
 
-    /// Convert composition playback time to an x position on the timeline.
-    /// The composition collapses removed sections and compresses sped-up sections,
-    /// so we walk through sections mapping accumulated composition time to visual position.
-    private func xFromCompositionTime(_ compTime: Double, trackWidth: CGFloat) -> CGFloat {
-        let sections = projectVM.project.sections
-        let totalEff = totalEffectiveDuration
-        guard !sections.isEmpty, totalEff > 0 else {
-            // No edits — composition time == source time
-            let dur = projectVM.durationSeconds
-            guard dur > 0 else { return 0 }
-            return CGFloat(compTime / dur) * trackWidth
-        }
-
-        var accCompTime: Double = 0
-        var accX: CGFloat = 0
-
-        for (i, section) in sections.enumerated() {
-            let eff = effectiveDuration(section)
-            let sw = CGFloat(eff / totalEff) * trackWidth
-            let gap: CGFloat = (i < sections.count - 1 && eff > 0) ? sectionGap : 0
-
-            if eff > 0 && compTime < accCompTime + eff {
-                // Playhead is within this section
-                let within = eff > 0 ? CGFloat((compTime - accCompTime) / eff) : 0
-                return accX + within * sw
-            }
-
-            accCompTime += eff
-            accX += sw + gap
-        }
-
-        return accX
-    }
-
     private func playheadView(trackWidth: CGFloat, height: CGFloat) -> some View {
-        let x = xFromCompositionTime(projectVM.currentTimeSeconds, trackWidth: trackWidth)
+        let x = converter.xFromCompositionTime(projectVM.currentTimeSeconds, trackWidth: trackWidth)
 
         return VStack(spacing: 0) {
             Image(systemName: "arrowtriangle.down.fill")
@@ -368,8 +256,10 @@ struct TimelineView: View {
     private func loadThumbnails() {
         thumbnailTask?.cancel()
         thumbnailTask = Task {
-            guard let asset = projectVM.project.asset else { return }
-            let images = await generator.generateThumbnails(from: asset, count: 30)
+            guard let sourceAsset = projectVM.project.asset else { return }
+            let asset: AVAsset = projectVM.composition ?? sourceAsset
+            let count = thumbnailCount
+            let images = await generator.generateThumbnails(from: asset, count: count)
             if !Task.isCancelled {
                 thumbnails = images
             }
